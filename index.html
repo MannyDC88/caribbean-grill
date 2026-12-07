@@ -51,7 +51,7 @@ h1,h2,h3{font-family:"Lilita One","Nunito Sans",sans-serif;font-weight:400;line-
   </div>
   <button class="chip hot" id="callBtn" type="button">Call my server</button>
 </header>
-<p class="sample">Demo restaurant with sample menu and prices. Prototype for an interactive projected table.</p>
+<p class="sample">Demo restaurant with sample menu and prices. Orders you send here are real test orders in the demo system.</p>
 
 <style>
 .wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0;min-height:calc(100% - 120px)}
@@ -159,13 +159,42 @@ h1,h2,h3{font-family:"Lilita One","Nunito Sans",sans-serif;font-weight:400;line-
 .none{color:var(--mute);padding:30px 0}
 .how{margin-top:28px;max-width:70ch;color:var(--mute);font-size:15px}
 </style>
+<style>
+.login{max-width:420px;background:#f4f1e8;color:#1b2a2c;border-radius:18px;padding:22px}
+.login h2{color:#0b3f48;font-size:30px;margin-bottom:6px}
+.login p{margin:0 0 14px;color:#5d6b6c}
+.login label{display:block;font-weight:800;font-size:14px;margin:10px 0 4px}
+.login input{width:100%;min-height:46px;border:1px solid #c9c2b0;border-radius:10px;padding:0 12px;font:16px "Nunito Sans",sans-serif;background:#fff;color:#1b2a2c}
+.login button{margin-top:16px;width:100%;min-height:50px;border:0;border-radius:12px;background:#0b3f48;color:#f4f1e8;font-weight:800;font-size:17px}
+.login .err{color:#b3261e;font-weight:700;min-height:1.4em;margin:10px 0 0}
+.whacts{display:flex;gap:8px;flex-wrap:wrap}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.live i{width:10px;height:10px;border-radius:50%;background:#7a8b8c}
+.live.on i{background:var(--lime);box-shadow:0 0 0 4px #9be15d33}
+</style>
 <section class="waiter" id="waiterView" aria-label="Server view">
-  <div class="wh">
-    <div><h2>Incoming orders</h2><p>What your phone would show. New orders and server calls appear here instantly.</p></div>
-    <button class="chip" id="clearBtn" type="button">Clear finished</button>
+  <form class="login" id="login" hidden>
+    <h2>Staff sign-in</h2>
+    <p>Sign in to see orders from your tables.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit" id="loginBtn">Sign in</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </form>
+  <div id="board" hidden>
+    <div class="wh">
+      <div><h2>Incoming orders</h2><p><span class="live" id="live"><i></i><span id="liveTxt">Connecting…</span></span></p></div>
+      <div class="whacts">
+        <button class="chip" id="soundBtn" type="button" aria-pressed="false">Turn on sound</button>
+        <button class="chip" id="clearBtn" type="button" aria-pressed="false">Hide served</button>
+        <button class="chip" id="outBtn" type="button">Sign out</button>
+      </div>
+    </div>
+    <div class="tickets" id="tickets"></div>
+    <p class="how">Keep this page open on the server's phone. New orders and server calls appear instantly, with a sound and a vibration once sound is turned on.</p>
   </div>
-  <div class="tickets" id="tickets"></div>
-  <p class="how">Demo tip: open this page in two tabs, one on Table menu and one on Server view. Orders sent from the table pop up on the server side right away. Next step: a shared database and push alerts so this works on the server's own phone.</p>
 </section>
 
 <style>
@@ -174,9 +203,11 @@ h1,h2,h3{font-family:"Lilita One","Nunito Sans",sans-serif;font-weight:400;line-
 </style>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 {
-const TABLE=12, TAX=.07;
+const slug=n=>n.toLowerCase().replace(/ñ/g,"n").replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const TABLE=(()=>{const n=parseInt(new URLSearchParams(location.search).get("table"),10);return n>=1&&n<=200?n:12;})(), TAX=.07;
 const CATS=[["starters","Starters","#c2563a"],["bowls","Salads & Bowls","#3f8f4e"],["hand","Sandwiches & Tacos","#b27a1f"],["mains","Island Plates","#8a3b56"],["sides","Sides","#5f7a2e"],["sweets","Desserts","#a35a7a"],["drinks","Drinks & Taps","#167c86"]];
 const M=[
 ["starters","Jerk Wings","Ten wings rubbed in scotch bonnet and allspice, smoked then charred, with cooling lime crema.",15.99,["sig","spicy","smoked"],"wing","img/jerk-wings.jpg"],
@@ -213,7 +244,7 @@ const M=[
 ["drinks","Sorrel","Chilled hibiscus, ginger and spice. No alcohol.",5,["veg"],"cup","img/sorrel.jpg"],
 ["drinks","Passion Fruit Juice","Fresh-squeezed, lightly sweetened.",5,["veg"],"cup","img/passion.jpg"],
 ["drinks","Cafecito","Sweet Cuban espresso shot.",3,["veg"],"coffee","img/cafecito.jpg"]
-].map((r,i)=>({id:"m"+i,cat:r[0],name:r[1],desc:r[2],price:r[3],tags:r[4],icon:r[5],img:r[6]||""}));
+].map((r,i)=>({id:slug(r[1]),cat:r[0],name:r[1],desc:r[2],price:r[3],tags:r[4],icon:r[5],img:r[6]||""}));
 
 const TAGN={sig:["sig","House signature"],spicy:["spicy","Spicy"],veg:["veg","Vegetarian"],new:["new","New"],smoked:["smoked","Smoked"]};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -292,28 +323,74 @@ function renderCart(){
 }
 function change(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];renderCart();}
 
-/* order hand-off: shared between tabs of this browser for the demo */
-const KEY="cgt-orders";
-let bc=null;try{bc=new BroadcastChannel("cgt")}catch(e){}
-function load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return memOrders}}
-let memOrders=[];
-function save(list){memOrders=list;try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){} bc&&bc.postMessage("u");renderWaiter();}
-function push(o){const l=load();l.unshift(o);save(l);}
-function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2600);}
+/* ---- Supabase: orders go to the database, the server view listens live ---- */
+const SB_URL="https://rhjmxyoboslyjnfhafbp.supabase.co";
+const SB_KEY="sb_publishable_2hXnYmq4gFuc7gIRsfWbYw_ADV84bsb"; /* publishable key: safe in the page, the database rules decide what it can do */
+const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
+
+function toast(msg,bad){const t=$("toast");t.textContent=msg;t.style.background=bad?"#ffb1a0":"";t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),bad?4500:2600);}
 function clock(ts){return new Date(ts).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});}
 
+/* table side */
+let sending=false;
+async function sendTicket(row){
+  if(!sb) throw new Error("offline");
+  const {error}=await sb.from("tickets").insert(row); /* no .select(): guests can't read tickets back */
+  if(error) throw error;
+}
+
+/* server side */
+let tickets=[], hideDone=false, channel=null, soundOn=false, actx=null;
+function beep(){
+  if(soundOn&&actx){try{
+    const o=actx.createOscillator(),g=actx.createGain();o.type="triangle";
+    o.frequency.setValueAtTime(880,actx.currentTime);o.frequency.setValueAtTime(1320,actx.currentTime+.15);
+    g.gain.setValueAtTime(.0001,actx.currentTime);g.gain.exponentialRampToValueAtTime(.4,actx.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.45);
+    o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.5);}catch(e){}}
+  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+}
 function renderWaiter(){
-  const l=load(), open=l.filter(o=>o.status!=="done").length;
+  const open=tickets.filter(o=>o.status!=="done").length;
   $("badge").textContent=open?`(${open})`:"";
-  $("tickets").innerHTML=l.length?l.map(o=>o.type==="call"
-    ?`<article class="tk call ${o.status==="done"?"done":""}"><h3>Table ${o.table}<small>${clock(o.ts)}</small></h3><p><b>Server requested</b></p><div class="acts">${o.status==="done"?'<span class="st">Handled</span>':`<button class="pri" data-st="${o.id}" data-to="done">On my way</button>`}</div></article>`
-    :`<article class="tk ${o.status==="done"?"done":""}"><h3>Table ${o.table}<small>${clock(o.ts)} · ${money(o.total)}</small></h3>
-      <ul>${o.lines.map(x=>`<li><span>${x.q} × ${esc(x.n)}</span><span>${money(x.p*x.q)}</span></li>`).join("")}</ul>
+  const list=hideDone?tickets.filter(o=>o.status!=="done"):tickets;
+  $("tickets").innerHTML=list.length?list.map(o=>{
+    const id=esc(o.id), done=o.status==="done";
+    if(o.kind==="call") return `<article class="tk call ${done?"done":""}"><h3>Table ${esc(o.table_no)}<small>${clock(o.created_at)}</small></h3><p><b>Server requested</b></p><div class="acts">${done?'<span class="st">Handled</span>':`<button class="pri" data-st="${id}" data-to="done">On my way</button>`}</div></article>`;
+    const lines=Array.isArray(o.lines)?o.lines:[];
+    return `<article class="tk ${done?"done":""}"><h3>Table ${esc(o.table_no)}<small>${clock(o.created_at)} · ${money(Number(o.total))}</small></h3>
+      <ul>${lines.map(x=>`<li><span>${esc(x.q)} × ${esc(x.name)}</span><span>${money(Number(x.price)*Number(x.q))}</span></li>`).join("")}</ul>
       ${o.note?`<div class="nt"><b>Note:</b> ${esc(o.note)}</div>`:""}
-      <div class="acts"><span class="st">${{new:"New",kitchen:"Sent to kitchen",done:"Served"}[o.status]}</span>
-      ${o.status==="new"?`<button class="pri" data-st="${o.id}" data-to="kitchen">Send to kitchen</button>`:""}
-      ${o.status==="kitchen"?`<button class="pri" data-st="${o.id}" data-to="done">Mark served</button>`:""}</div></article>`).join("")
-    :`<p class="none">No orders yet. Send one from the Table menu.</p>`;
+      <div class="acts"><span class="st">${{new:"New",kitchen:"Sent to kitchen",done:"Served"}[o.status]||esc(o.status)}</span>
+      ${o.status==="new"?`<button class="pri" data-st="${id}" data-to="kitchen">Send to kitchen</button>`:""}
+      ${o.status==="kitchen"?`<button class="pri" data-st="${id}" data-to="done">Mark served</button>`:""}</div></article>`;
+  }).join(""):`<p class="none">${hideDone&&tickets.length?"Everything is served.":"No orders yet. They'll pop up here the moment a table sends one."}</p>`;
+}
+function setLive(on,txt){$("live").classList.toggle("on",on);$("liveTxt").textContent=txt;}
+async function loadTickets(){
+  const since=new Date(Date.now()-12*3600e3).toISOString();
+  const {data,error}=await sb.from("tickets").select("*").gte("created_at",since).order("created_at",{ascending:false}).limit(100);
+  if(error){setLive(false,"Couldn't load orders");return;}
+  tickets=data||[];renderWaiter();
+}
+function listen(){
+  if(channel) return;
+  channel=sb.channel("tickets-live")
+    .on("postgres_changes",{event:"*",schema:"public",table:"tickets"},p=>{
+      if(p.eventType==="INSERT"){tickets.unshift(p.new);beep();toast(p.new.kind==="call"?`Table ${p.new.table_no} is asking for you`:`New order from Table ${p.new.table_no}`);}
+      else if(p.eventType==="UPDATE"){const i=tickets.findIndex(t=>t.id===p.new.id);if(i>-1)tickets[i]=p.new;}
+      renderWaiter();
+    })
+    .subscribe(st=>{
+      if(st==="SUBSCRIBED"){setLive(true,"Live");loadTickets();}
+      else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED") setLive(false,"Reconnecting…");
+    });
+}
+async function showBoard(){
+  if(!sb){$("login").hidden=false;$("loginErr").textContent="Can't reach the ordering service. Check the connection and reload.";return;}
+  const {data}=await sb.auth.getSession();
+  const signed=!!data.session;
+  $("login").hidden=signed;$("board").hidden=!signed;
+  if(signed){await loadTickets();listen();}
 }
 
 function setView(v){
@@ -322,39 +399,64 @@ function setView(v){
   $("waiterView").classList.toggle("on",w);
   $("vTable").setAttribute("aria-pressed",!w);$("vWaiter").setAttribute("aria-pressed",w);
   $("callBtn").style.display=w?"none":"";
-  if(location.hash!==(w?"#server":"")) history.replaceState(null,"",w?"#server":location.pathname+location.search);
-  if(w) renderWaiter();
+  const base=location.pathname+location.search;
+  history.replaceState(null,"",w?base+"#server":base);
+  if(w) showBoard();
 }
 
-document.addEventListener("click",e=>{
+document.addEventListener("click",async e=>{
   const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.inc) change(b.dataset.inc,1);
   else if(b.dataset.dec) change(b.dataset.dec,-1);
   else if(b.dataset.cat){activeCat=b.dataset.cat;renderCats();renderMenu();}
   else if(b.dataset.f){flt.has(b.dataset.f)?flt.delete(b.dataset.f):flt.add(b.dataset.f);b.setAttribute("aria-pressed",flt.has(b.dataset.f));renderMenu();}
-  else if(b.dataset.st){const l=load();const o=l.find(x=>x.id===b.dataset.st);if(o){o.status=b.dataset.to;save(l);}}
+  else if(b.dataset.st){
+    b.disabled=true;
+    const {error}=await sb.from("tickets").update({status:b.dataset.to}).eq("id",b.dataset.st);
+    if(error){b.disabled=false;toast("Couldn't update that order. Try again.",true);}
+    else{const t=tickets.find(x=>x.id===b.dataset.st);if(t)t.status=b.dataset.to;renderWaiter();}
+  }
 });
-$("sendBtn").onclick=()=>{
-  const t=totals(); if(!t.count) return;
-  push({id:"o"+Date.now(),type:"order",table:TABLE,ts:Date.now(),status:"new",note:$("orderNote").value.trim(),total:t.total,
-    lines:Object.entries(cart).map(([id,q])=>{const it=M.find(m=>m.id===id);return {n:it.name,p:it.price,q}})});
-  cart={};$("orderNote").value="";renderCart();$("ticket").classList.remove("open");
-  toast("Order sent! Your server has it.");
+$("sendBtn").onclick=async()=>{
+  const t=totals(); if(!t.count||sending) return;
+  sending=true;$("sendBtn").disabled=true;$("sendBtn").textContent="Sending…";
+  try{
+    await sendTicket({kind:"order",table_no:TABLE,note:$("orderNote").value.trim()||null,
+      lines:Object.entries(cart).map(([id,q])=>({id,q}))});
+    cart={};$("orderNote").value="";$("ticket").classList.remove("open");
+    toast("Order sent! Your server has it.");
+  }catch(err){toast("Your order didn't go through. Please try again or wave to your server.",true);}
+  sending=false;$("sendBtn").textContent="Send order to my server";renderCart();
 };
-$("callBtn").onclick=()=>{push({id:"c"+Date.now(),type:"call",table:TABLE,ts:Date.now(),status:"new"});toast("Your server is on the way.");};
-$("clearBtn").onclick=()=>save(load().filter(o=>o.status!=="done"));
+$("callBtn").onclick=async()=>{
+  const b=$("callBtn");if(b.disabled)return;b.disabled=true;
+  try{await sendTicket({kind:"call",table_no:TABLE});toast("Your server is on the way.");}
+  catch(err){toast("Couldn't reach your server. Please wave them down.",true);}
+  setTimeout(()=>b.disabled=false,15000); /* one call per 15 seconds */
+};
+$("login").onsubmit=async e=>{
+  e.preventDefault();$("loginErr").textContent="";$("loginBtn").disabled=true;
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pw").value});
+  $("loginBtn").disabled=false;
+  if(error){$("loginErr").textContent="That email and password didn't work.";return;}
+  $("pw").value="";soundOn=!!actx;$("soundBtn").setAttribute("aria-pressed",soundOn);$("soundBtn").textContent=soundOn?"Sound on":"Turn on sound";
+  showBoard();
+};
+$("soundBtn").onclick=()=>{
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume();}catch(e){}
+  soundOn=!soundOn&&!!actx;$("soundBtn").setAttribute("aria-pressed",soundOn);$("soundBtn").textContent=soundOn?"Sound on":"Turn on sound";
+  if(soundOn) beep();
+};
+$("clearBtn").onclick=()=>{hideDone=!hideDone;$("clearBtn").setAttribute("aria-pressed",hideDone);$("clearBtn").textContent=hideDone?"Show served":"Hide served";renderWaiter();};
+$("outBtn").onclick=async()=>{if(channel){sb.removeChannel(channel);channel=null;}await sb.auth.signOut();tickets=[];renderWaiter();showBoard();};
 $("vTable").onclick=()=>setView("table");
 $("vWaiter").onclick=()=>setView("waiter");
 $("sheetbar").onclick=()=>$("ticket").classList.add("open");
 $("closeSheet").onclick=()=>$("ticket").classList.remove("open");
-bc&&(bc.onmessage=()=>{renderWaiter(); if($("waiterView").classList.contains("on")) toast("New update from a table");});
-window.addEventListener("storage",e=>{if(e.key===KEY)renderWaiter();});
 window.addEventListener("hashchange",()=>setView(location.hash==="#server"?"waiter":"table"));
 
-/* start mid-use: one order already waiting on the server side */
-if(!load().length){save([{id:"o1",type:"order",table:7,ts:Date.now()-6*60000,status:"kitchen",note:"One without onions please",total:(15.99+14.99+14)*1.07,
-  lines:[{n:"Jerk Wings",p:15.99,q:1},{n:"Cuban Sandwich",p:14.99,q:1},{n:"Island Lager on Tap",p:7,q:2}]}]);}
-cart={m0:1,m8:1,m27:2};
+for(const el of document.querySelectorAll("#tableNo,.tn")) el.textContent=TABLE;
 renderCats();renderMenu();renderCart();
 setView(location.hash==="#server"?"waiter":"table");
 }
